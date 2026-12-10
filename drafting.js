@@ -131,7 +131,7 @@ function generateDraft(p, ink, axes) {
     previous=shape.d;
     innerPoints=shape.points;
   }
-  const spokes=count*2;
+  const spokes=2*Math.round(count*(p.center??100)/100);
   for(let i=0;i<spokes;i++){
     const a=tau*i/spokes;
     pieces.push(path(line([polar(7,a),polar(core,a)]),.8));
@@ -140,7 +140,7 @@ function generateDraft(p, ink, axes) {
       pieces.push(path(leaf,.9));
     }
   }
-  for(const r of [7,core])pieces.push('<circle r="'+r+'" stroke-width="1.25"/>');
+  for(const r of (spokes?[7,core]:[core]))pieces.push('<circle r="'+r+'" stroke-width="1.25"/>');
   if(!axes)defs.push('<mask id="clear-tape" maskUnits="userSpaceOnUse" x="-300" y="-300" width="600" height="600"><rect x="-300" y="-300" width="600" height="600" fill="white"/>'+clearances.join('')+'</mask>');
   return '<defs>'+defs.join('')+'</defs><g stroke="'+ink+'" fill="none" stroke-linejoin="round"><g'+(axes?'':' mask="url(#clear-tape)"')+'>'+pieces.join('')+'</g>'+bands.join('')+'</g>';
 }

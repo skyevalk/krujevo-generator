@@ -24,7 +24,7 @@ function generateLace(p, ink, axes=false) {
     }return d+(closed?'Z':'');
   }
   function band(fn, length, width, closed){
-    const steps=Math.ceil(length*12), offsets=[-1,-.48,0,.48,1];
+    const steps=Math.ceil(length*12), offsets=p.weave<4?[-1,1]:p.weave<9?[-1,0,1]:[-1,-.48,0,.48,1];
     function edge(t,k){
       const c=fn(t),a=fn(closed?t-.0001:Math.max(0,t-.0001)),b=fn(closed?t+.0001:Math.min(length,t+.0001));
       const dx=b[0]-a[0],dy=b[1]-a[1],h=Math.hypot(dx,dy)||1;
@@ -34,11 +34,11 @@ function generateLace(p, ink, axes=false) {
       const pts=Array.from({length:steps+(closed?0:1)},(_,i)=>edge(i*length/steps,k));
       path(spline(pts,closed),axes?1.5:Math.abs(k)===1?1.05:.56);
     }
-    if(axes)return;
+    if(axes || p.weave===0)return;
     // Arc-length lookup keeps the transverse weave evenly spaced at turns.
     const total=steps*6, arc=[0];let last=fn(0);
     for(let i=1;i<=total;i++){const q=fn(i*length/total);arc.push(arc[i-1]+Math.hypot(q[0]-last[0],q[1]-last[1]));last=q}
-    const stitches=Math.max(4,Math.round(arc[total]/(6.5-p.weave*.34))), L=arc[total];let j=1,d='';
+    const stitches=Math.max(4,Math.round(arc[total]/(24*Math.pow(.82,p.weave-1)))), L=arc[total];let j=1,d='';
     for(let i=0;i<=stitches*2;i++){const s=L*i/(stitches*2);while(j<total&&arc[j]<s)j++;
       const t=(j-1+(s-arc[j-1])/(arc[j]-arc[j-1]||1))*length/total;d+=(i?'L':'M')+xy(edge(t,i%2?1:-1));}
     path(d,.62);
@@ -57,7 +57,8 @@ function generateLace(p, ink, axes=false) {
     }
     path(d,.76);if(grains)path(grains,.5,'fill="'+ink+'"');
   }
-  if(!axes){net(0,1,p.links,p.level);net(2,3,p.links,p.level);net(1,2,Math.max(1,p.links-1),1)}
+  if(!axes){const balance=(p.center??100)/100;
+    net(0,1,Math.max(1,Math.round(p.links*balance)),Math.max(1,Math.round(p.level*balance)));net(2,3,p.links,p.level);net(1,2,Math.max(1,p.links-1),1)}
   // A mirrored pair of curling stems in each petal. The local frame
   // interpolates between bands, so the scroll follows the petal's shape.
   for(let k=0;k<n;k++)for(const side of [-1,1].slice(0,p.scrolls)){
@@ -71,6 +72,15 @@ function generateLace(p, ink, axes=false) {
     band(u=>stem(u/2),2,p.width*.52,false);
   }
   for(let b=0;b<4;b++)band(t=>point(t,b),n,p.width*[.75,1,1,.65][b],true);
-  if(!axes){let d='';for(let k=0;k<n;k++){const a=tau*k/n;d+='M0 0Q'+xy(polar(a+.48*tau/n,15))+' '+xy(point(k,0))+'Q'+xy(polar(a-.48*tau/n,15))+' 0 0'}path(d,1.2)}
+  const petals=Math.round(n*(p.center??100)/100);
+  if(!axes && petals){
+    let d='';
+    const hub=5;
+    for(let i=0;i<petals;i++){
+      const a=tau*i/petals,base=xy(polar(a,hub)),tip=xy(point(i*n/petals,0));
+      d+='M'+base+'Q'+xy(polar(a+.48*tau/n,15))+' '+tip+'Q'+xy(polar(a-.48*tau/n,15))+' '+base;
+    }
+    path(d,1);
+  }
   return '<g fill="none" stroke="'+ink+'" stroke-linecap="round" stroke-linejoin="round">'+parts.join('')+'</g>';
 }

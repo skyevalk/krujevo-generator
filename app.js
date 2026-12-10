@@ -5,12 +5,13 @@ const presets=[
  {count:7,scrolls:2,depth:85,bend:87,twist:65,width:10,curl:82,links:5,level:4,weave:5,grains:4}];
 presets.push({...presets[0],count:6,width:10,level:4,links:6,grains:4,curl:72,depth:80,fan:5,picot:4},
  {...presets[0],count:4,width:10,level:3,links:4,grains:2,curl:68,depth:89,fan:5,picot:5});
-presets.push({count:12,tiers:2,depth:84,width:6,links:4,twist:0,pins:6,ground:0},
+presets.push({count:12,tiers:2,depth:84,width:6,links:2,twist:0,pins:3,ground:0},
  {count:8,tiers:3,depth:58,width:5,links:3,twist:24,pins:4,ground:0});
+for (const preset of presets) preset.center = 35;
 const groups=[
- ['Силуэт',[['count','Число повторов',4,18],['depth','Глубина изгиба',5,95],['tiers','Вложенные ярусы',1,4],['bend','Изгиб вилюшки',0,100],['scrolls','Завитков на повтор',0,2],['curl','Закрутка завитков',0,100],['twist','Наклон мотива',-80,80],['fan','Петель в веере',0,7]]],
+ ['Силуэт',[['count','Число повторов',4,18],['depth','Глубина изгиба',5,95],['center','Заполнение центра, %',0,100],['tiers','Вложенные ярусы',1,4],['bend','Изгиб вилюшки',0,100],['scrolls','Завитков на повтор',0,2],['curl','Закрутка завитков',0,100],['twist','Наклон мотива',-80,80],['fan','Петель в веере',0,7]]],
  ['Решётка и соединения',[['links','Соединений на сектор',1,8],['level','Глубина решётки, рядов',1,6],['grains','Насновка через N узлов',0,8]]],
- ['Полотнянка',[['width','Ширина ленты',4,13],['weave','Плотность стежков',1,12],['picot','Частота пико',0,7],['pins','Частота точек на контуре',0,10]]]];
+ ['Полотнянка',[['width','Ширина ленты',4,13],['weave','Плотность стежков',0,12],['picot','Частота пико',0,7],['pins','Частота точек на контуре',0,10]]]];
 const palettes=[['Хвоя','#233f36','#f0efda'],['Индиго','#29364d','#f7edda'],['Бумага','#f7f5e9','#202722'],['Вишня','#562f3a','#faeddf'],['Белый лист','#ffffff','#111111']];
 let p={...presets[5],family:5}, palette=4,axes=false,zoom=100,frame=0;
 function render(){

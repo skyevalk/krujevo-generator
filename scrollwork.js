@@ -23,18 +23,19 @@ function generateScrollwork(p, ink, axes) {
     if(axes){ribbons.push('<path d="'+d+'" stroke-width="1.5"/>');return}
     const lengths=[0];
     for(let i=1;i<pts.length;i++)lengths.push(lengths[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
-    const total=lengths.at(-1),steps=Math.max(8,Math.round(total/(4.6-.2*p.weave)));
+    const total=lengths.at(-1),steps=Math.max(2,Math.round(total/(24*Math.pow(.80,Math.max(0,p.weave-1)))));
     let j=1,stitch='',picot='';
     for(let i=0;i<=2*steps;i++){
       const s=total*i/(2*steps);while(j<120&&lengths[j]<s)j++;
       const a=pts[j-1],b=pts[j],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;
       const t=(s-lengths[j-1])/len,x=a[0]+dx*t,y=a[1]+dy*t,side=i%2?1:-1;
       const offset=(along,out)=>[x+(along*dx-out*dy)/len,y+(along*dy+out*dx)/len];
-      stitch+=(i?'L':'M')+xy(offset(0,side*w*.46));
+      if(p.weave>0)stitch+=(i?'L':'M')+xy(offset(0,side*w*.46));
       if(p.picot&&i%(2*(8-p.picot))===0)picot+='M'+xy(offset(-1.4,w*.45))+'Q'+xy(offset(0,w*.45+3.8))+' '+xy(offset(1.4,w*.45));
     }
     // Parallel linen threads and transverse weave leave transparent openings.
-    const rails=[-.48,-.30,0,.30,.48].map(f=>{
+    const offsets=p.weave<4?[-.48,.48]:p.weave<9?[-.48,0,.48]:[-.48,-.30,0,.30,.48];
+    const rails=offsets.map(f=>{
       const rail=pts.map((q,i)=>{
         const a=pts[i===0&&closed?119:Math.max(0,i-1)],b=pts[i===120&&closed?1:Math.min(120,i+1)];
         const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
@@ -56,15 +57,18 @@ function generateScrollwork(p, ink, axes) {
       const cx=(col+row*.5)*gap,cy=row*1.5*cell;
       if(Math.hypot(cx,cy)>extent+cell)continue;
       const flower=(a,r)=>warp([cx+Math.cos(a)*r,cy+Math.sin(a)*r]);
-      const sides=6, directions=6*(p.links>4?2:1);
+      const balance=(p.center??100)/100;
+      const dist=Math.hypot(cx,cy)/extent;
+      const local=balance+(1-balance)*Math.min(1,dist/.72);
+      const sides=6, directions=p.links>4&&local>.72?12:6;
       for(let i=0;i<directions;i++){
         const a=tau*i/directions+Math.PI/6, b=a+tau/directions;
         const reach=i%2&&directions===12?cell*.866:cell;
         const start=flower(a,0),end=flower(a,reach);
-        ground.push('M'+xy(start)+'L'+xy(end));
+        if(local>.12)ground.push('M'+xy(start)+'L'+xy(end));
         const ring=cell*(.34+p.links*.045);
-        ground.push('M'+xy(flower(a,ring))+'Q'+xy(flower((a+b)/2,ring*1.20))+' '+xy(flower(b,ring)));
-        if(p.grains&&((Math.abs(row)+Math.abs(col))%p.grains===0)&&i%(directions/sides)===0){
+        if(local>.45)ground.push('M'+xy(flower(a,ring))+'Q'+xy(flower((a+b)/2,ring*1.20))+' '+xy(flower(b,ring)));
+        if(local>.68&&p.grains&&((Math.abs(row)+Math.abs(col))%p.grains===0)&&i%(directions/sides)===0){
           const tip=flower(a,cell*.48);spokes.push('M'+xy(start)+'Q'+xy(flower(a+.27,cell*.28))+' '+xy(tip)+'Q'+xy(flower(a-.27,cell*.28))+' '+xy(start)+'Z');
         }
       }
