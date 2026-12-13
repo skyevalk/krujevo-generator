@@ -1,107 +1,203 @@
-// Normalized motifs are built once, then repeated by rotation. A superellipse
-// maps the circular drawing to a rounded square for the four-sided panel.
+// A repeat spans -100..100 in the angular direction. Both sides of a
+// returning scroll follow one spine. Its tip is a semicircle.
 function generateScrollwork(p, ink, axes) {
-  const square=p.family===4, n=square?4:p.count, tau=2*Math.PI;
-  const half=206*Math.sin(Math.PI/n), radius=190, width=p.width;
-  const format=n=>Number(n.toFixed(2)), xy=q=>q.map(format).join(' ');
-  const warp=([x,y])=>{
-    if(!square)return [x,y];
-    const r=Math.hypot(x,y);
-    if(!r)return [0,0];
-    const scale=.81*r/(Math.abs(x)**8+Math.abs(y)**8)**.125;
-    return [x*scale,y*scale];
+  const tau = 2 * Math.PI;
+  const square = p.family === 4;
+  const count = square ? 4 : p.count;
+  const angle = tau / count;
+  const width = Math.min(p.width, 72 / count);
+  const number = x => Math.round(x * 100) / 100;
+  const xy = q => q.map(number).join(' ');
+  const path = (points, close = false) => 'M' + points.map(xy).join('L') + (close ? 'Z' : '');
+  const stroke = (d, w) => '<path d="' + d + '" stroke-width="' + number(w) + '"/>';
+  const ties = [], bands = [], net = [], flowers = [], holes = [];
+  const polar = (a, r) => {
+    const x = Math.sin(a), y = -Math.cos(a);
+    const scale = square ? .86 / Math.pow(x**8 + y**8, 1/8) : 1;
+    return [x*r*scale, y*r*scale];
   };
-  function toWorld(k,x,y){
-    const a=k*tau/n;
-    return warp([x*Math.cos(a)+y*Math.sin(a),x*Math.sin(a)-y*Math.cos(a)]);
+  function local(k, x, r) {
+    return polar(angle*(k + x/200 + p.twist/1600*(r-170)/110), r);
   }
-  const line=pts=>'M'+pts.map(xy).join('L');
-  const ground=[],ribbons=[],spokes=[];
-  function tape(fn,w,closed=false){
-    const pts=Array.from({length:121},(_,i)=>fn(i/120));
-    const d=line(pts)+(closed?'Z':'');
-    if(axes){ribbons.push('<path d="'+d+'" stroke-width="1.5"/>');return}
-    const lengths=[0];
-    for(let i=1;i<pts.length;i++)lengths.push(lengths[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
-    const total=lengths.at(-1),steps=Math.max(2,Math.round(total/(24*Math.pow(.80,Math.max(0,p.weave-1)))));
-    let j=1,stitch='',picot='';
-    for(let i=0;i<=2*steps;i++){
-      const s=total*i/(2*steps);while(j<120&&lengths[j]<s)j++;
-      const a=pts[j-1],b=pts[j],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;
-      const t=(s-lengths[j-1])/len,x=a[0]+dx*t,y=a[1]+dy*t,side=i%2?1:-1;
-      const offset=(along,out)=>[x+(along*dx-out*dy)/len,y+(along*dy+out*dx)/len];
-      if(p.weave>0)stitch+=(i?'L':'M')+xy(offset(0,side*w*.46));
-      if(p.picot&&i%(2*(8-p.picot))===0)picot+='M'+xy(offset(-1.4,w*.45))+'Q'+xy(offset(0,w*.45+3.8))+' '+xy(offset(1.4,w*.45));
+  function offset(points, i, amount, closed = true) {
+    const n = points.length, q = points[i];
+    const a = points[i ? i-1 : closed ? n-1 : 0];
+    const b = points[i<n-1 ? i+1 : closed ? 0 : n-1];
+    const dx = b[0]-a[0], dy = b[1]-a[1], length = Math.hypot(dx,dy) || 1;
+    return [q[0]-dy*amount/length, q[1]+dx*amount/length];
+  }
+  function ribbon(points, w) {
+    if (axes) {
+      bands.push(stroke(path(points,true),1.25));
+      return;
     }
-    // Parallel linen threads and transverse weave leave transparent openings.
-    const offsets=p.weave<4?[-.48,.48]:p.weave<9?[-.48,0,.48]:[-.48,-.30,0,.30,.48];
-    const rails=offsets.map(f=>{
-      const rail=pts.map((q,i)=>{
-        const a=pts[i===0&&closed?119:Math.max(0,i-1)],b=pts[i===120&&closed?1:Math.min(120,i+1)];
-        const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
-        return [q[0]-dy/l*w*f,q[1]+dx/l*w*f];
-      });return line(rail)+(closed?'Z':'');
-    }).join('');
-    ribbons.push('<path d="'+rails+'" stroke-width="1.12"/><path d="'+stitch+picot+'" stroke-width=".78"/>');
-  }
-  // A hexagonal ground of circular spiders. Adjacent wheels share their
-  // six outer junctions. Petaloid nasnovki fill selected spokes.
-  const extent=radius+12,cell=extent/(p.level+1.7),gap=cell*Math.sqrt(3);
-  const outline=Array.from({length:360},(_,i)=>{
-    const a=tau*i/360,r=radius+5+14*Math.cos(n*a);return warp([r*Math.sin(a),-r*Math.cos(a)]);
-  });
-  const clip='<defs><clipPath id="lace-ground"><path d="'+line(outline)+'Z"/></clipPath></defs>';
-  if(!axes){
-    const limit=Math.ceil(extent/cell)+2;
-    for(let row=-limit;row<=limit;row++)for(let col=-limit;col<=limit;col++){
-      const cx=(col+row*.5)*gap,cy=row*1.5*cell;
-      if(Math.hypot(cx,cy)>extent+cell)continue;
-      const flower=(a,r)=>warp([cx+Math.cos(a)*r,cy+Math.sin(a)*r]);
-      const balance=(p.center??100)/100;
-      const dist=Math.hypot(cx,cy)/extent;
-      const local=balance+(1-balance)*Math.min(1,dist/.72);
-      const sides=6, directions=p.links>4&&local>.72?12:6;
-      for(let i=0;i<directions;i++){
-        const a=tau*i/directions+Math.PI/6, b=a+tau/directions;
-        const reach=i%2&&directions===12?cell*.866:cell;
-        const start=flower(a,0),end=flower(a,reach);
-        if(local>.12)ground.push('M'+xy(start)+'L'+xy(end));
-        const ring=cell*(.34+p.links*.045);
-        if(local>.45)ground.push('M'+xy(flower(a,ring))+'Q'+xy(flower((a+b)/2,ring*1.20))+' '+xy(flower(b,ring)));
-        if(local>.68&&p.grains&&((Math.abs(row)+Math.abs(col))%p.grains===0)&&i%(directions/sides)===0){
-          const tip=flower(a,cell*.48);spokes.push('M'+xy(start)+'Q'+xy(flower(a+.27,cell*.28))+' '+xy(tip)+'Q'+xy(flower(a-.27,cell*.28))+' '+xy(start)+'Z');
-        }
+    const rails = [-.5,.5].map(f => points.map((_,i) => offset(points,i,w*f)));
+    // Keep the entire tape clear of the background, including in SVG export.
+    holes.push('<path d="'+path(points,true)+'" fill="black" stroke="black" stroke-width="'+w+'" stroke-linejoin="round"/>');
+    bands.push(stroke(rails.map(r=>path(r,true)).join(''),1.45));
+    if (p.weave>=6) bands.push(stroke(path(points,true),.68));
+    let thread='', loops='', distance=0, next=0, picot=0, side=0;
+    for(let i=0;i<points.length;i++){
+      const q=points[i], b=points[(i+1)%points.length];
+      const length=Math.hypot(b[0]-q[0],b[1]-q[1]);
+      if(!length)continue;
+      while(p.weave && next<distance+length){
+        const edge=rails[side], start=edge[i], end=edge[(i+1)%points.length];
+        const fraction=(next-distance)/length;
+        thread+=(thread?'L':'M')+xy(start.map((v,j)=>v+(end[j]-v)*fraction));
+        side=1-side;
+        next+=12*Math.pow(.86,p.weave-1);
       }
-      ground.push(line(Array.from({length:6},(_,i)=>flower(Math.PI/6+tau*i/6,cell)))+'Z');
+      if(p.picot && distance>=picot){
+        const edge=rails[1][i], tip=offset(points,i,w/2+4);
+        const dx=(b[0]-q[0])*1.6/length,dy=(b[1]-q[1])*1.6/length;
+        loops+='M'+xy([edge[0]-dx,edge[1]-dy])+'Q'+xy(tip)+' '+xy([edge[0]+dx,edge[1]+dy]);
+        picot+=19-1.8*p.picot;
+      }
+      distance+=length;
+    }
+    if(thread || loops)bands.push(stroke(thread+loops,.7));
+  }
+  function returningScroll(k) {
+    const spine=[];
+    const reach=41+p.depth*.105;
+    const turn=tau*(.74+p.curl*.0018);
+    const size=38+p.bend*.035;
+    const sides=[-1,1];
+    for(const sign of sides){
+      const half=[];
+      for(let j=0;j<=100;j++){
+        const t=j/100, a=turn*t, radius=1-.65*t;
+        half.push(local(k,sign*(44+size*radius*Math.sin(a)),193-reach*radius*Math.cos(a)));
+      }
+      if(sign===1 && spine.length){
+        for(let i=1;i<48;i++)spine.push(local(k,44*(i/24-1),193-reach));
+      }
+      spine.push(...(sign<0?half.reverse():half));
+    }
+
+    const gap=Math.min(9,60/count);
+    const strand = sign=>spine.map((_,i)=>offset(spine,i,sign*gap,false));
+    function cap(i,sign){
+      const q=spine[i], edge=offset(spine,i,sign*gap,false);
+      const x=edge[0]-q[0],y=edge[1]-q[1];
+      return Array.from({length:15},(_,j)=>{
+        const a=-(j+1)*Math.PI/16;
+        return [q[0]+x*Math.cos(a)-y*Math.sin(a),q[1]+y*Math.cos(a)+x*Math.sin(a)];
+      });
+    }
+    ribbon([...strand(1),...cap(spine.length-1,1),...strand(-1).reverse(),...cap(0,-1)],width);
+  }
+  function fan(k, base, length, num, span, inward) {
+    if(!num)return;
+    const step=span/num;
+    const points=[];
+    const direction=inward?-1:1;
+    const unit=angle*base/200;
+
+    const dx=Math.min(step*.265, length*.30/unit);
+    const rise=dx*unit;
+    const add=(x,h)=>points.push(local(k,x,base+direction*h));
+    const end=span/2-step/2+dx;
+    const corner=Math.min(10,dx*unit);
+    for(let j=0;j<num;j++){
+      const mid=(j+.5)*step-span/2;
+      const height=length*(1-.23*(2*mid/span)**2);
+      const valley=step*.5-dx;
+      if(j)for(let i=0;i<=16;i++){
+        const a=i*Math.PI/32;
+        const x=mid-step/2+valley*Math.sin(a);
+        add(x,rise*(1-Math.cos(a)));
+      }
+      for(let i=0;i<=32;i++){
+        const a=i*Math.PI/32;
+        add(mid-dx*Math.cos(a),height-rise+rise*Math.sin(a));
+      }
+      if(j<num-1)for(let i=16;i>=0;i--){
+        const a=i*Math.PI/32;
+        const x=mid+step/2-valley*Math.sin(a);
+        add(x,rise*(1-Math.cos(a)));
+      }
+    }
+    for(const sign of [1,-1]){
+      for(let i=0;i<=16;i++){
+        const a=(sign===1?i:16-i)*Math.PI/32;
+        add(sign*(end-corner/unit*(1-Math.cos(a))),corner-10-corner*Math.sin(a));
+      }
+      if(sign===1)for(let i=1;i<60;i++)add((end-corner/unit)*(1-i/30),-10);
+    }
+    // Sample straight sides, so stitches always land on the two rails.
+    const dense=[];
+    points.forEach((q,i)=>{
+      const b=points[(i+1)%points.length];
+      const n=Math.ceil(Math.hypot(b[0]-q[0],b[1]-q[1])/2);
+      for(let j=0;j<n;j++)dense.push(q.map((x,h)=>x+(b[h]-x)*j/n));
+    });
+    ribbon(dense,Math.min(width*.80,dx*unit*.86,6));
+  }
+  function blossom(k,r,size,leaves){
+    const c=local(k,0,r);
+    let d='';
+    for(let i=0;i<leaves;i++){
+      const a=i*tau/leaves+k*angle;
+      const pt=(u,v)=>xy([c[0]+size*(u*Math.cos(a)-v*Math.sin(a)),c[1]+size*(u*Math.sin(a)+v*Math.cos(a))]);
+      d+='M'+pt(.08,0)+'Q'+pt(.55,.35)+' '+pt(1,0)+'Q'+pt(.55,-.35)+' '+pt(.08,0)+'Z';
+    }
+    flowers.push('<path d="'+d+'" stroke-width=".65" fill="'+ink+'"/>');
+  }
+  // A triangular ground with a small six-petal rosette at each junction.
+  const extent = square ? 290 : 250;
+  const edge=Array.from({length:360},(_,i)=>{
+    const a=i*tau/360;
+    return polar(a,p.fan?218-15*Math.cos(count*a):188-14*Math.cos(count*a));
+  });
+  const clip='<clipPath id="ground-edge"><path d="'+path(edge,true)+'"/></clipPath>';
+  if(!axes){
+    const step=300/(4+p.level+p.links*.6);
+    const dy=step*Math.sqrt(3)/2;
+    const n=Math.ceil(extent/dy);
+    for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++){
+      const x=(i+(j%2)*.5)*step,y=j*dy;
+      const r=Math.hypot(x,y);
+      const inner=r<84;
+      const scale=inner?p.center/100:.47;
+      for(let l=0;l<3;l++){
+        const a=tau*l/6,dx=step*Math.cos(a),dy=step*Math.sin(a);
+        if(!p.center && (!r || Math.hypot(x+dx,y+dy)<1))continue;
+        net.push(path([[x,y],[x+dx,y+dy]]));
+      }
+      if(scale && r>1 && r<extent && (i-Math.trunc(j/2)+2*j)%3===0){
+        const len=step*(.15+.36*scale);
+        let d='';
+        for(let l=0;l<6;l++){
+          const a=tau*(l+.5)/6;
+          const pt=(u,v)=>xy([x+len*(u*Math.cos(a)-v*Math.sin(a)),y+len*(u*Math.sin(a)+v*Math.cos(a))]);
+          d+='M'+pt(0,0)+'Q'+pt(.52,.38)+' '+pt(1,0)+'Q'+pt(.52,-.38)+' '+pt(0,0);
+        }
+        net.push(d);
+      }
+    }
+    if(p.center)blossom(0,0,step*(.22+.004*p.center),6);
+    net.push(path(edge,true));
+  }
+  for(let k=0;k<count;k++){
+    returningScroll(k);
+    if(!axes && p.fan){
+      const cross=[];
+      for(let j=-4;j<=4;j++){
+        const a=angle*(k+.5+j*.042);
+        cross.push(j%2?local(k+.5,j*8.4,239):polar(a,218-15*Math.cos(count*a)));
+      }
+      ties.push(path(cross));
+    }
+    fan(k,119,27+p.depth*.12,3,116,true);
+    fan(k+.5,249,26+p.depth*.14,p.fan,126,false);
+    if(!axes && p.grains){
+      blossom(k+.5,135,18-p.grains,6);
+      if(p.grains<=3 && p.center)blossom(k,63,11-p.grains,6);
     }
   }
-  for(let k=0;k<n;k++){
-    const H=half*.48, V=30+p.depth*.39;
-    for(let side of [-1,1].slice(0,p.scrolls)){
-      // Spiral expands from the eye to a shared foot. Its turn count and
-      // radial growth independently control curl and openness.
-      tape(u=>{
-        const r=.10+.9*u**(.82+p.bend*.006);
-        const a=Math.PI-(1-u)*(tau*(1.05+p.curl*.0055));
-        const x=side*(H+H*r*Math.cos(a)),y=radius+V*r*Math.sin(a);
-        return toWorld(k,x+(y-radius)*p.twist/310,y);
-      },width);
-    }
-    function leaf(fanIndex,angle,length,base,w){
-      tape(t=>{
-        const a=tau*t,u=(1-Math.cos(a))*.5;
-        const x=Math.sin(a)*w*(.52+.48*u), y=u*length;
-        return toWorld(fanIndex,x*Math.cos(angle)+y*Math.sin(angle),base+y*Math.cos(angle)-x*Math.sin(angle));
-      },width*.70,true);
-    }
-    // An inward-facing trefoil touches the junction of the two volutes.
-    for(const angle of [-.57,0,.57])leaf(k,Math.PI+angle,angle?27:36,radius,7);
-    // Outer fans bridge the gap between adjacent mirrored pairs.
-    const base=radius*Math.cos(Math.PI/n)+half*.18;
-    for(let j=0;j<p.fan;j++){
-      const q=p.fan===1?0:2*j/(p.fan-1)-1;
-      leaf(k+.5,q*1.05,(47+p.depth*.23)*(1-.22*Math.abs(q)),base,Math.min(10,half*.13));
-    }
-  }
-  return clip+'<g fill="none" stroke="'+ink+'" stroke-linejoin="round" stroke-linecap="round"><g clip-path="url(#lace-ground)"><path d="'+ground.join('')+'" stroke-width="1"/><path d="'+spokes.join('')+'" fill="'+ink+'" stroke-width=".45"/></g>'+ribbons.join('')+'</g>';
+  const mask='<defs><mask id="thread-clearance" maskUnits="userSpaceOnUse" x="-300" y="-300" width="600" height="600"><rect x="-300" y="-300" width="600" height="600" fill="white"/>'+holes.join('')+'</mask></defs>';
+  const ground=axes?'':clip+mask+'<g mask="url(#thread-clearance)"><g clip-path="url(#ground-edge)">'+stroke(net.join(''),.78)+flowers.join('')+'</g>'+stroke(ties.join(''),.78)+'</g>';
+  return '<g fill="none" stroke="'+ink+'" stroke-linecap="round" stroke-linejoin="round">'+ground+bands.join('')+'</g>';
 }
